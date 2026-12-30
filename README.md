@@ -2,7 +2,7 @@
 
 Database Systems course, Project 07. A Next.js (App Router, TypeScript) application for managing property types, owners, properties, tenants, agents, leases and rent payments.
 
-Steps 1–9 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants, agents, properties, leases and payments, activation/termination, Admin screens for users, roles and role permissions, and an authorization review backed by automated tests. Step 10 writes the final test report.
+Steps 1–10 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants, agents, properties, leases and payments, activation/termination, Admin screens for users, roles and role permissions, an authorization review backed by automated tests, and this documented test report.
 
 ## Stack
 
@@ -14,9 +14,9 @@ Steps 1–9 of `PLAN.md` are complete: the Next.js app, the Prisma client, the P
 - Zod for server-side input validation
 - Vitest 4 for automated server-side and database tests
 
-## Setup
+## Setup and run
 
-Prerequisites: Node.js 22.12+ (or 24+), npm, and a running PostgreSQL server. `prisma migrate dev` needs a role that can create a shadow database, and the migration enables the `btree_gist` extension.
+Prerequisites: Node.js 22.12+ (or 24+), npm, and a running PostgreSQL server. The migration enables the `btree_gist` extension, so the database user must be allowed to install extensions.
 
 1. Install dependencies. The `postinstall` script generates the Prisma client.
 
@@ -24,15 +24,28 @@ Prerequisites: Node.js 22.12+ (or 24+), npm, and a running PostgreSQL server. `p
    npm install
    ```
 
-2. Copy `.env.example` to `.env` and set `DATABASE_URL` to your local PostgreSQL database, generate `AUTH_SECRET` with `openssl rand -base64 32`, and keep `AUTH_TRUST_HOST=true` for local development. `.env` is gitignored; never commit the real secret.
+2. Create the database, then copy `.env.example` to `.env` and fill in the variables.
+
+   ```bash
+   createdb property_leasing_management_db
+   ```
+
+   | Variable | Required | Purpose |
+   |---|---|---|
+   | `DATABASE_URL` | Yes | PostgreSQL connection string for the application database. |
+   | `AUTH_SECRET` | Yes | Auth.js signing/encryption secret. Generate one with `openssl rand -base64 32`. |
+   | `AUTH_TRUST_HOST` | Yes locally | Set to `true` to let Auth.js trust the local request host. |
+   | `TEST_DATABASE_URL` | Tests only | Separate disposable database; its name must end in `_test`. |
+
+   `.env` is gitignored; never commit the real secret or connection string.
 
 3. Apply the database schema and constraints.
 
    ```bash
-   npx prisma migrate dev
+   npx prisma migrate deploy
    ```
 
-   This creates the 11 application tables and runs the initial migration. The migration installs `btree_gist`, adds the CHECK constraints, and adds the exclusion constraint that prevents overlapping Active leases for the same property.
+   This applies the committed migration to the database you created. It creates the 11 application tables, installs `btree_gist`, adds the CHECK constraints, and adds the exclusion constraint that prevents overlapping Active leases for the same property. Use `npx prisma migrate dev` only when you are changing the Prisma schema.
 
 4. Seed the demo data.
 
@@ -50,6 +63,13 @@ Prerequisites: Node.js 22.12+ (or 24+), npm, and a running PostgreSQL server. `p
 
 You will be redirected to `/login`. Sign in with one of the demo accounts below. After signing in, the home page runs `SELECT 1` through Prisma and reports whether the database is reachable.
 
+To check a production-style build locally:
+
+```bash
+npm run build
+npm run start
+```
+
 If you regenerate the Prisma client after a schema change, restart `npm run dev`. A long-running dev server can keep the previous client instance.
 
 ## Demo accounts
@@ -66,7 +86,7 @@ All demo accounts use the local demo password `Password123!`. Only the bcrypt ha
 | `tenant1` | Tenant | Tenant 1 (Sophea Meas) | yes |
 | `tenant2` | Tenant | Tenant 2 (Vannak Chhorn) | yes |
 
-`agent2` is deliberately inactive so that inactive-account login can be tested. The second Owner and Tenant accounts (and the second Agent account) are seeded for the permission-scope checks in later steps.
+`agent2` is deliberately inactive so that inactive-account login can be tested. The second Owner and Tenant accounts (and the second Agent account) are seeded for the permission and Own-scope checks.
 
 ## Authentication and permissions
 
@@ -182,6 +202,22 @@ Tests need their own disposable PostgreSQL database. They truncate every applica
 
    The test setup applies the existing Prisma migrations to the test database, so the CHECK and exclusion constraints are present. It does not run the demo seed; each test creates its own fixtures. Use `npm run test:watch` while changing authorization code.
 
+## Test report
+
+The table records the final verification run against the migrated database. The automated rows execute the real server actions and page components against PostgreSQL; only the Auth.js session and Next.js navigation/cache boundaries are replaced. They are server-side checks, not a substitute for the visual browser checks and screenshots.
+
+| Test | Steps | Expected | Actual |
+|---|---|---|---|
+| Database and seed state | Run `npx prisma migrate status`, count the 11 application tables and `lease_active_no_overlap`, and count the seeded rows. | Migration is current; 11 application tables and the exclusion constraint exist; the demo seed counts match the seed description. | **Pass.** `Database schema is up to date!`; 11 tables and 1 `lease_active_no_overlap` constraint. Counts: 4 roles, 53 permissions, 64 role grants, 7 accounts, 3 property types, 3 owners, 3 tenants, 3 agents, 5 properties, 6 leases, 12 payments. |
+| [Role and permission matrix](tests/permission-core.test.ts) | Run `npx vitest run tests/permission-core.test.ts`: check every resource/action for Admin, Agent, Owner and Tenant; query the Own filters; test missing grants, missing links, inactive accounts and All-plus-Own precedence. | Admin has CRUD All on all 11 resources; Agent has Read All on PropertyType, Owner and Property, CRU All on Tenant, and CRU Own on Lease and Payment; Owner has Read All on PropertyType and Read Own on Owner, Property, Lease and Payment; Tenant has Read Own on Tenant, Lease and Payment. Inactive or unlinked accounts and missing grants are denied. | **Pass.** 12/12 tests passed. Own filters returned only the linked agent, owner, tenant, property or lease rows. Removing and restoring a grant changed the next permission check without a restart. |
+| [Server-action authorization](tests/action-authorization.test.ts) | Run `npx vitest run tests/action-authorization.test.ts`: call all 31 protected actions with no session, no grants, every permission except the one that action should require, and as Admin. | Refused calls return an error and change no rows; each action requires its intended resource/action; Admin can complete every action. | **Pass.** 66/66 tests passed. All anonymous, no-permission and “missing only the required permission” calls were refused with unchanged table counts; all Admin calls succeeded. |
+| [CRUD, validation and protection](tests/crud.test.ts) | Run `npx vitest run tests/crud.test.ts`: create, update and delete each resource with a screen; submit duplicate values; update passwords and roles; attempt deletes of referenced rows; try Admin self-deactivation. | Changes persist; validation and duplicate errors are clear; referenced rows and roles remain; passwords are stored only as bcrypt hashes; Admin cannot deactivate their own account. | **Pass.** 14/14 tests passed. All CRUD paths persisted; duplicate and protected-delete cases returned messages and left rows intact; stored hashes did not equal the submitted passwords. |
+| [Role-specific Own behavior](tests/roles.test.ts) | Run `npx vitest run tests/roles.test.ts`: Agent CRU on tenants and Own Lease/Payment actions; Owner Own Property Create/Update; Tenant custom Update-Own; a deactivated account using its existing session. | Agent is limited to their own leases/payments and cannot delete them; forged agent/tenant/owner IDs are ignored or refused; Owner and Tenant cannot cross their scope; a deactivated session is denied on its next action. | **Pass.** 6/6 tests passed. Forged IDs were forced or rejected, other agents’/owners’ rows stayed unchanged, and the deactivated account could not act. |
+| [Active-lease overlap rule](tests/lease-overlap.test.ts) | Run `npx vitest run tests/lease-overlap.test.ts`: insert Active and Pending leases directly to test overlapping and adjacent dates; activate an overlapping Pending lease; edit an Active lease into an overlap; terminate early and retry activation. | PostgreSQL rejects overlapping Active ranges, including a shared boundary day, while adjacent dates are allowed. Pending-to-Active and Active date edits fail with the friendly message and no row changes. Early termination releases the range. | **Pass.** 7/7 tests passed. The exclusion constraint rejected the invalid inserts/updates, adjacent dates succeeded, both actions returned the overlap message with the lease unchanged, and the post-termination lease activated successfully. |
+| [Page permissions and scoped lists](tests/page-permissions.test.ts) | Run `npx vitest run tests/page-permissions.test.ts`: open all 29 resource pages with no permissions; open list pages as every role; open new/edit/terminate/role-permission pages as Admin; request the protected layout without a session. | No-permission requests see Access denied and no other resource’s rows; each role can open only its permitted list pages; Admin can open all forms; unauthenticated layout requests redirect to `/login`. | **Pass.** 14/14 tests passed. The role/page matrix matched, scoped lists contained only the actor’s rows, and the protected layout redirected to `/login`. |
+| [URL ID tampering](tests/url-own-scope.test.ts) | Run `npx vitest run tests/url-own-scope.test.ts`: sign in as Agent, Tenant and Owner with the needed Update-Own grants, open an own lease/payment/property edit page, then replace the numeric ID with another actor’s valid ID. | The own record opens; the other actor’s record returns not found and exposes no data. | **Pass.** 3/3 tests passed. Own pages opened; every replaced ID took the `notFound` path, including another tenant’s lease and payment. |
+| Full regression suite | Run `npm test`. | Every suite passes against the disposable test database. | **Pass.** 7 test files, 122 tests passed, 0 failed. |
+
 ## Useful commands
 
 - `npx prisma validate` — validate the Prisma schema.
@@ -196,8 +232,11 @@ Tests need their own disposable PostgreSQL database. They truncate every applica
 ## References
 
 - [Next.js documentation](https://nextjs.org/docs)
+- [Next.js App Router](https://nextjs.org/docs/app)
+- [Next.js Server Actions](https://nextjs.org/docs/app/guides/server-actions)
 - [create-next-app](https://nextjs.org/docs/app/api-reference/cli/create-next-app)
 - [Prisma ORM 7 Next.js guide](https://www.prisma.io/docs/guides/v7/frameworks/nextjs)
+- [Prisma ORM 7 driver adapters](https://www.prisma.io/docs/orm/v7/core-concepts/supported-databases/database-drivers)
 - [Prisma ORM 7: Unsupported database features](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/unsupported-database-features)
 - [Prisma ORM 7: Seeding](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/seeding)
 - [bcryptjs](https://github.com/dcodeIO/bcrypt.js)
@@ -208,4 +247,5 @@ Tests need their own disposable PostgreSQL database. They truncate every applica
 - [Zod documentation](https://zod.dev)
 - [Vitest documentation](https://vitest.dev/guide/)
 - [Next.js serverExternalPackages](https://nextjs.org/docs/app/api-reference/config/next-config-js/serverExternalPackages)
+- [PostgreSQL btree_gist](https://www.postgresql.org/docs/16/btree-gist.html)
 - [PostgreSQL exclusion constraints](https://www.postgresql.org/docs/16/ddl-constraints.html#DDL-CONSTRAINTS-EXCLUSION)
