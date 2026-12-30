@@ -1,8 +1,15 @@
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_ONLY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const dateOnlyFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
   month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const monthFormatter = new Intl.DateTimeFormat("en-GB", {
+  month: "long",
   year: "numeric",
   timeZone: "UTC",
 });
@@ -34,4 +41,20 @@ export function dateToInputValue(date: Date): string {
 
 export function formatDateOnly(date: Date): string {
   return dateOnlyFormatter.format(date);
+}
+
+export function isValidMonthOnly(value: string): boolean {
+  return MONTH_ONLY_PATTERN.test(value);
+}
+
+export function monthToFirstDate(value: string): Date {
+  return dateOnlyToDate(`${value}-01`);
+}
+
+export function dateToMonthInputValue(date: Date): string {
+  return date.toISOString().slice(0, 7);
+}
+
+export function formatMonthYear(date: Date): string {
+  return monthFormatter.format(date);
 }

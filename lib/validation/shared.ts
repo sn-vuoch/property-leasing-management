@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isValidDateOnly } from "@/lib/dates";
+import { isValidDateOnly, isValidMonthOnly } from "@/lib/dates";
 
 const emailAddress = z.email();
 
@@ -80,7 +80,11 @@ export function optionalInteger(maxValue: number, label: string) {
     );
 }
 
-export function optionalDecimal(maxValue: number, label: string) {
+function optionalDecimalWithAllowZero(
+  maxValue: number,
+  label: string,
+  allowZero: boolean,
+) {
   return z
     .string()
     .trim()
@@ -95,7 +99,30 @@ export function optionalDecimal(maxValue: number, label: string) {
 
       const number = Number(value);
 
-      return Number.isFinite(number) && number > 0 && number <= maxValue;
-    }, `${label} must be greater than 0 and no more than ${maxValue.toFixed(2)}.`)
+      return (
+        Number.isFinite(number) &&
+        (allowZero ? number >= 0 : number > 0) &&
+        number <= maxValue
+      );
+    }, `${label} must be ${allowZero ? "0 or greater" : "greater than 0"} and no more than ${maxValue.toFixed(2)}.`)
+    .transform((value) => (value === "" ? null : value));
+}
+
+export function optionalDecimal(maxValue: number, label: string) {
+  return optionalDecimalWithAllowZero(maxValue, label, false);
+}
+
+export function optionalNonNegativeDecimal(maxValue: number, label: string) {
+  return optionalDecimalWithAllowZero(maxValue, label, true);
+}
+
+export function optionalMonth(label: string) {
+  return z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === "" || isValidMonthOnly(value),
+      `${label} must be a valid month.`,
+    )
     .transform((value) => (value === "" ? null : value));
 }

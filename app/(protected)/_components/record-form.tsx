@@ -15,10 +15,12 @@ export type RecordFormField = {
     | "email"
     | "tel"
     | "date"
+    | "month"
     | "textarea"
     | "number"
     | "select";
   required?: boolean;
+  disabled?: boolean;
   maxLength?: number;
   placeholder?: string;
   autoComplete?: string;
@@ -71,6 +73,7 @@ export function RecordForm({
           id,
           name: field.name,
           required: field.required,
+          disabled: field.disabled,
           defaultValue: value,
           "aria-invalid": error ? true : undefined,
           "aria-describedby": errorId,

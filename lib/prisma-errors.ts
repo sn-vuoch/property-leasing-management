@@ -79,3 +79,49 @@ export function getUniqueField(
 export function isForeignKeyConstraintError(error: unknown): boolean {
   return getErrorInfo(error)?.code === "P2003";
 }
+
+function containsOverlapMarker(
+  value: unknown,
+  seen: Set<unknown> = new Set(),
+): boolean {
+  if (typeof value === "string") {
+    return (
+      value.includes("23P01") || value.includes("lease_active_no_overlap")
+    );
+  }
+
+  if (Array.isArray(value)) {
+    if (seen.has(value)) {
+      return false;
+    }
+
+    seen.add(value);
+
+    return value.some((item) => containsOverlapMarker(item, seen));
+  }
+
+  if (!isRecord(value) || seen.has(value)) {
+    return false;
+  }
+
+  seen.add(value);
+
+  return Object.values(value).some((item) =>
+    containsOverlapMarker(item, seen),
+  );
+}
+
+/**
+ * PostgreSQL reports the Active-lease overlap through SQLSTATE 23P01 and the
+ * "lease_active_no_overlap" exclusion constraint. Prisma 7 exposes those in the
+ * wrapped driver-adapter metadata instead of the legacy meta.target field.
+ */
+export function isLeaseOverlapError(error: unknown): boolean {
+  if (!isRecord(error)) {
+    return containsOverlapMarker(error);
+  }
+
+  return [error.meta, error.message, error.cause, error.code].some((value) =>
+    containsOverlapMarker(value),
+  );
+}

@@ -59,6 +59,27 @@ type AccountLinks = {
   agentId: number | null;
 };
 
+/**
+ * The lease-level condition for an Own-scope account. Agent, Tenant and Owner
+ * links are mutually exclusive in UserAccount, so the first matching link is
+ * the whole condition. The same condition describes a lease and the leases
+ * that own a Payment.
+ */
+export function getLeaseOwnWhere(
+  links: Pick<AccountLinks, "agentId" | "tenantId" | "ownerId">,
+): Prisma.LeaseWhereInput | null {
+  if (links.agentId !== null) {
+    return { agent_id: links.agentId };
+  }
+  if (links.tenantId !== null) {
+    return { tenant_id: links.tenantId };
+  }
+  if (links.ownerId !== null) {
+    return { property: { owner_id: links.ownerId } };
+  }
+  return null;
+}
+
 function denied<R extends PermissionResource>(): PermissionResult<R> {
   return {
     allowed: false,
@@ -82,27 +103,11 @@ function buildOwnWhere(
     case "Tenant":
       return links.tenantId === null ? null : { tenant_id: links.tenantId };
     case "Lease":
-      if (links.agentId !== null) {
-        return { agent_id: links.agentId };
-      }
-      if (links.tenantId !== null) {
-        return { tenant_id: links.tenantId };
-      }
-      if (links.ownerId !== null) {
-        return { property: { owner_id: links.ownerId } };
-      }
-      return null;
-    case "Payment":
-      if (links.agentId !== null) {
-        return { lease: { agent_id: links.agentId } };
-      }
-      if (links.tenantId !== null) {
-        return { lease: { tenant_id: links.tenantId } };
-      }
-      if (links.ownerId !== null) {
-        return { lease: { property: { owner_id: links.ownerId } } };
-      }
-      return null;
+      return getLeaseOwnWhere(links);
+    case "Payment": {
+      const leaseWhere = getLeaseOwnWhere(links);
+      return leaseWhere ? { lease: leaseWhere } : null;
+    }
     default:
       return null;
   }

@@ -2,7 +2,7 @@
 
 Database Systems course, Project 07. A Next.js (App Router, TypeScript) application for managing property types, owners, properties, tenants, agents, leases and rent payments.
 
-Steps 1–6 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants and agents, and Property CRUD with owner and type selection. Later steps add leases, payments and admin management.
+Steps 1–7 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants, agents and properties, and Lease/Payment CRUD with activation and termination. Later steps add admin management, security review and tests.
 
 ## Stack
 
@@ -107,6 +107,19 @@ Properties use `/properties` (list), `/properties/new` and `/properties/[id]/edi
 - **Delete protection:** a property with any lease cannot be deleted. The action counts its leases and returns a message such as “Cannot delete "PP-001" because 1 lease still references this property.” A foreign-key error (`P2003`) is caught as a race-safe fallback.
 
 The Property screens are in `app/(protected)/properties/`, and the shared record form now supports select and number inputs.
+
+## Leases and payments
+
+Leases use `/leases`, `/leases/new`, `/leases/[id]/edit` and `/leases/[id]/terminate`, plus an Activate button on Pending rows. Payments use `/payments`, `/payments/new` and `/payments/[id]/edit`. Delete is a confirmed list-row button.
+
+- **Lease status:** a new lease always starts as `Pending`; status is not an editable form field. Activate moves only Pending to Active. Terminate is available only for Active leases and sets both `lease_status = 'Terminated'` and `end_date` to the chosen date. The termination date must be strictly after the start date and not after the current end date. Expired remains a stored historical state; no automatic expiry job is added.
+- **Overlap rule:** PostgreSQL's `lease_active_no_overlap` exclusion constraint remains the source of truth. The app catches the driver-adapter exclusion violation when a Pending lease is activated or an Active lease is edited into an overlapping interval, and shows a clear message instead of a database error.
+- **Lease ownership and selectors:** list and write scopes come from the permission helper. Agent sees and edits only leases assigned to them, and the agent field is fixed and forced to their linked agent on create/update. Owner sees leases on their properties; Tenant sees their own leases. Lease create/edit loads property, tenant and agent selectors under their own Read permissions; Own-scope field restrictions follow the linked account (agent fixed, tenant fixed, or property limited to the owner's properties). A missing selector permission blocks the form.
+- **Lease delete protection:** a lease with payments cannot be deleted. The action counts payments, returns a message pointing to termination, and leaves the record intact. A lease with no payments can be deleted by Admin. Agents have no Lease/Payment Delete permission.
+- **Payments:** a lease can have several payments in the same rent month (partial payments). Payment forms require Lease Read for the lease selector and recheck the selected lease. For an Own-scope Payment write, the lease selector is restricted to leases matching the same agent/tenant/owner rule as Payment read access, so a payment cannot be created for or moved onto an inaccessible lease. `rent_month` is entered as `YYYY-MM` and stored as the first day of that month; blank optional values store `NULL`.
+- **Validation:** lease start/end dates must be valid, with end after start. Rent and payment amount must be > 0 when supplied; deposit may be 0; all decimals allow at most 2 places and fit the column limits. Payment methods are `Cash`, `Bank Transfer` or `QR`.
+
+Lease and Payment actions use the shared Prisma error, reference-message, date and form-state helpers. No new external code was added for these screens.
 
 ## Database rules enforced in PostgreSQL
 

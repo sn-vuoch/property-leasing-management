@@ -21,17 +21,28 @@ export default async function ProtectedLayout({
   }
 
   const displayName = session.user.name ?? session.user.id;
-  const [propertyRead, propertyTypeRead, ownerRead, tenantRead, agentRead] =
-    await Promise.all([
-      getPermission("Property", "Read"),
-      getPermission("PropertyType", "Read"),
-      getPermission("Owner", "Read"),
-      getPermission("Tenant", "Read"),
-      getPermission("Agent", "Read"),
-    ]);
+  const [
+    propertyRead,
+    leaseRead,
+    paymentRead,
+    propertyTypeRead,
+    ownerRead,
+    tenantRead,
+    agentRead,
+  ] = await Promise.all([
+    getPermission("Property", "Read"),
+    getPermission("Lease", "Read"),
+    getPermission("Payment", "Read"),
+    getPermission("PropertyType", "Read"),
+    getPermission("Owner", "Read"),
+    getPermission("Tenant", "Read"),
+    getPermission("Agent", "Read"),
+  ]);
   const navigation = [
     { href: "/", label: "Dashboard", visible: true },
     { href: "/properties", label: "Properties", visible: propertyRead.allowed },
+    { href: "/leases", label: "Leases", visible: leaseRead.allowed },
+    { href: "/payments", label: "Payments", visible: paymentRead.allowed },
     {
       href: "/property-types",
       label: "Property types",

@@ -29,6 +29,7 @@ export async function getPermission<R extends PermissionResource>(
 }
 
 export { PERMISSION_ACTIONS, PERMISSION_RESOURCES } from "./permission-core";
+export { getLeaseOwnWhere } from "./permission-core";
 export type {
   PermissionAction,
   PermissionResource,
