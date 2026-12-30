@@ -42,10 +42,6 @@ export default async function Home() {
               : "Database not reachable"}
           </span>
         </div>
-        <p className="mt-6 text-sm text-zinc-500">
-          This is the Step 1 connectivity check. The login and CRUD pages come
-          in later steps.
-        </p>
       </section>
     </main>
   );
