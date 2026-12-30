@@ -1,7 +1,8 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+//
+// CHECK constraints and the active-lease exclusion constraint live in
+// prisma/migrations because Prisma cannot express them in this schema.
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +11,135 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+model PropertyType {
+  type_id     Int     @id @default(autoincrement())
+  type_name   String  @unique @db.VarChar(50)
+  description String? @db.VarChar(255)
+
+  properties Property[]
+}
+
+model Owner {
+  owner_id  Int     @id @default(autoincrement())
+  full_name String  @db.VarChar(100)
+  phone     String  @db.VarChar(20)
+  email     String? @unique @db.VarChar(100)
+  address   String? @db.VarChar(255)
+
+  properties  Property[]
+  userAccount UserAccount?
+}
+
+model Property {
+  property_id     Int      @id @default(autoincrement())
+  owner_id        Int
+  type_id         Int
+  property_code   String   @unique @db.VarChar(20)
+  address         String   @db.VarChar(255)
+  city            String   @db.VarChar(50)
+  bedrooms        Int?
+  area_sqm        Decimal? @db.Decimal(8, 2)
+  listed_rent     Decimal? @db.Decimal(10, 2)
+  property_status String?  @db.VarChar(20)
+
+  owner        Owner        @relation(fields: [owner_id], references: [owner_id], onDelete: Restrict)
+  propertyType PropertyType @relation(fields: [type_id], references: [type_id], onDelete: Restrict)
+  leases       Lease[]
+}
+
+model Tenant {
+  tenant_id   Int     @id @default(autoincrement())
+  full_name   String  @db.VarChar(100)
+  national_id String  @unique @db.VarChar(30)
+  phone       String  @db.VarChar(20)
+  email       String? @unique @db.VarChar(100)
+
+  leases      Lease[]
+  userAccount UserAccount?
+}
+
+model Agent {
+  agent_id  Int      @id @default(autoincrement())
+  full_name String   @db.VarChar(100)
+  phone     String   @db.VarChar(20)
+  email     String   @unique @db.VarChar(100)
+  hire_date DateTime @db.Date
+
+  leases      Lease[]
+  userAccount UserAccount?
+}
+
+model Lease {
+  lease_id       Int      @id @default(autoincrement())
+  property_id    Int
+  tenant_id      Int
+  agent_id       Int
+  start_date     DateTime @db.Date
+  end_date       DateTime @db.Date
+  rent_amount    Decimal? @db.Decimal(10, 2)
+  deposit_amount Decimal? @db.Decimal(10, 2)
+  lease_status   String?  @db.VarChar(20)
+
+  property Property  @relation(fields: [property_id], references: [property_id], onDelete: Restrict)
+  tenant   Tenant    @relation(fields: [tenant_id], references: [tenant_id], onDelete: Restrict)
+  agent    Agent     @relation(fields: [agent_id], references: [agent_id], onDelete: Restrict)
+  payments Payment[]
+}
+
+model Payment {
+  payment_id     Int       @id @default(autoincrement())
+  lease_id       Int
+  payment_date   DateTime  @db.Date
+  amount         Decimal?  @db.Decimal(10, 2)
+  rent_month     DateTime? @db.Date
+  payment_method String?   @db.VarChar(20)
+
+  lease Lease @relation(fields: [lease_id], references: [lease_id], onDelete: Restrict)
+}
+
+model Role {
+  role_id   Int    @id @default(autoincrement())
+  role_name String @unique @db.VarChar(30)
+
+  userAccounts    UserAccount[]
+  rolePermissions RolePermission[]
+}
+
+model UserAccount {
+  user_id       Int      @id @default(autoincrement())
+  role_id       Int
+  owner_id      Int?     @unique
+  tenant_id     Int?     @unique
+  agent_id      Int?     @unique
+  username      String   @unique @db.VarChar(50)
+  password_hash String   @db.VarChar(255)
+  is_active     Boolean? @default(true)
+
+  role   Role    @relation(fields: [role_id], references: [role_id], onDelete: Restrict)
+  owner  Owner?  @relation(fields: [owner_id], references: [owner_id], onDelete: Restrict)
+  tenant Tenant? @relation(fields: [tenant_id], references: [tenant_id], onDelete: Restrict)
+  agent  Agent?  @relation(fields: [agent_id], references: [agent_id], onDelete: Restrict)
+}
+
+model Permission {
+  permission_id Int     @id @default(autoincrement())
+  resource      String? @db.VarChar(30)
+  action        String? @db.VarChar(10)
+  scope         String? @db.VarChar(10)
+
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action, scope])
+}
+
+model RolePermission {
+  role_id       Int
+  permission_id Int
+
+  role       Role       @relation(fields: [role_id], references: [role_id], onDelete: Restrict)
+  permission Permission @relation(fields: [permission_id], references: [permission_id], onDelete: Restrict)
+
+  @@id([role_id, permission_id])
 }
