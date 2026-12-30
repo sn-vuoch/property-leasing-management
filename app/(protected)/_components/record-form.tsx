@@ -10,11 +10,22 @@ import { secondaryLink } from "./styles";
 export type RecordFormField = {
   name: string;
   label: string;
-  type: "text" | "email" | "tel" | "date" | "textarea";
+  type:
+    | "text"
+    | "email"
+    | "tel"
+    | "date"
+    | "textarea"
+    | "number"
+    | "select";
   required?: boolean;
   maxLength?: number;
   placeholder?: string;
   autoComplete?: string;
+  options?: { value: string; label: string }[];
+  min?: number;
+  max?: number;
+  step?: number;
 };
 
 type RecordFormProps = {
@@ -83,7 +94,20 @@ export function RecordForm({
               )}
             </label>
 
-            {field.type === "textarea" ? (
+            {field.type === "select" ? (
+              <select {...commonProps} className={fieldClass}>
+                {field.required || field.placeholder ? (
+                  <option value="">
+                    {field.placeholder ?? "Select an option"}
+                  </option>
+                ) : null}
+                {field.options?.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            ) : field.type === "textarea" ? (
               <textarea
                 {...commonProps}
                 rows={3}
@@ -95,9 +119,14 @@ export function RecordForm({
               <input
                 {...commonProps}
                 type={field.type}
-                maxLength={field.maxLength}
+                maxLength={
+                  field.type === "number" ? undefined : field.maxLength
+                }
                 placeholder={field.placeholder}
                 autoComplete={field.autoComplete}
+                min={field.type === "number" ? field.min : undefined}
+                max={field.type === "number" ? field.max : undefined}
+                step={field.type === "number" ? field.step : undefined}
                 className={fieldClass}
               />
             )}

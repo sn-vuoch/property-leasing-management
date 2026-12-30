@@ -51,3 +51,51 @@ export function requiredDateOnly(label: string) {
     .min(1, `${label} is required.`)
     .refine(isValidDateOnly, `${label} must be a valid date.`);
 }
+
+export function requiredId(label: string) {
+  const invalidMessage = `Select a valid ${label.toLowerCase()}.`;
+
+  return z
+    .string()
+    .trim()
+    .min(1, `${label} is required.`)
+    .regex(/^[1-9]\d*$/, invalidMessage)
+    .transform((value) => Number(value))
+    .refine((value) => Number.isSafeInteger(value), invalidMessage);
+}
+
+export function optionalInteger(maxValue: number, label: string) {
+  return z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === "" || /^\d+$/.test(value),
+      `${label} must be a whole number.`,
+    )
+    .transform((value) => (value === "" ? null : Number(value)))
+    .refine(
+      (value) =>
+        value === null || (Number.isSafeInteger(value) && value <= maxValue),
+      `${label} must be a whole number no greater than ${maxValue.toLocaleString("en-US")}.`,
+    );
+}
+
+export function optionalDecimal(maxValue: number, label: string) {
+  return z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === "" || /^\d+(?:\.\d{1,2})?$/.test(value),
+      `${label} must be a number with up to 2 decimal places.`,
+    )
+    .refine((value) => {
+      if (value === "") {
+        return true;
+      }
+
+      const number = Number(value);
+
+      return Number.isFinite(number) && number > 0 && number <= maxValue;
+    }, `${label} must be greater than 0 and no more than ${maxValue.toFixed(2)}.`)
+    .transform((value) => (value === "" ? null : value));
+}

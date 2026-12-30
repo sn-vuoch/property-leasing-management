@@ -2,7 +2,7 @@
 
 Database Systems course, Project 07. A Next.js (App Router, TypeScript) application for managing property types, owners, properties, tenants, agents, leases and rent payments.
 
-Steps 1–5 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, and CRUD screens for property types, owners, tenants and agents. Later steps add properties, leases, payments and admin management.
+Steps 1–6 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants and agents, and Property CRUD with owner and type selection. Later steps add leases, payments and admin management.
 
 ## Stack
 
@@ -95,6 +95,18 @@ Delete is a confirmed button on each list row, not a separate page. The navigati
 - **Dates:** Agent hire dates are stored and displayed as UTC date-only values through `lib/dates.ts`, so the day does not shift between the list, edit form and database.
 
 The Step 5 server actions live in `app/(protected)/<resource>/actions.ts`; shared form controls are in `app/(protected)/_components/`. No new external code was used for these screens.
+
+## Properties
+
+Properties use `/properties` (list), `/properties/new` and `/properties/[id]/edit`, with a confirmed Delete button on each list row.
+
+- **Owner and type selection:** the new/edit form reads owners and property types on the server and renders them as selects. The form requires `Owner` Read and `PropertyType` Read in addition to the Property Create/Update permission so those lists are authorized in their own right. A submitted owner or type ID must be in the permitted option set.
+- **Scopes:** the list applies the Property Read scope filter, so an Owner sees only properties whose `owner_id` is their linked Owner row. Agent sees all properties read-only; Tenant has no Property access. For a future `Own`-scope Property Create/Update permission, the owner select is limited to the linked owner and the action forces that owner ID, so an Own-scope user cannot create or transfer a property outside their scope.
+- **Validation:** property code, owner, type, address and city are required. Bedrooms is an optional non-negative integer; area (maximum `999999.99`) and listed rent (maximum `99999999.99`) are optional positive decimals with at most 2 decimal places; status is optional `Available`, `Maintenance` or `Inactive`. Blank optional fields are stored as `NULL`. Decimal values stay as validated strings through Prisma and are displayed with two decimal places. A duplicate property code returns “A property with that code already exists.”
+- **Property status:** `property_status` is a manually managed property status. Occupancy is not stored there and is not derived from leases in this step.
+- **Delete protection:** a property with any lease cannot be deleted. The action counts its leases and returns a message such as “Cannot delete "PP-001" because 1 lease still references this property.” A foreign-key error (`P2003`) is caught as a race-safe fallback.
+
+The Property screens are in `app/(protected)/properties/`, and the shared record form now supports select and number inputs.
 
 ## Database rules enforced in PostgreSQL
 

@@ -21,8 +21,9 @@ export default async function ProtectedLayout({
   }
 
   const displayName = session.user.name ?? session.user.id;
-  const [propertyTypeRead, ownerRead, tenantRead, agentRead] =
+  const [propertyRead, propertyTypeRead, ownerRead, tenantRead, agentRead] =
     await Promise.all([
+      getPermission("Property", "Read"),
       getPermission("PropertyType", "Read"),
       getPermission("Owner", "Read"),
       getPermission("Tenant", "Read"),
@@ -30,6 +31,7 @@ export default async function ProtectedLayout({
     ]);
   const navigation = [
     { href: "/", label: "Dashboard", visible: true },
+    { href: "/properties", label: "Properties", visible: propertyRead.allowed },
     {
       href: "/property-types",
       label: "Property types",
