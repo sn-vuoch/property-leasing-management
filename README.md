@@ -7,6 +7,7 @@ Steps 1–10 of `PLAN.md` are complete: the Next.js app, the Prisma client, the 
 ## Stack
 
 - Next.js 16.5.3 (App Router, TypeScript, Tailwind CSS)
+- Node.js 24 LTS (pinned in [.nvmrc](.nvmrc))
 - PostgreSQL 16
 - Prisma ORM 7.10.1 with the `@prisma/adapter-pg` driver adapter
 - Auth.js (`next-auth` 5.0.0-beta.32) Credentials provider with JWT sessions
@@ -14,46 +15,40 @@ Steps 1–10 of `PLAN.md` are complete: the Next.js app, the Prisma client, the 
 - Zod for server-side input validation
 - Vitest 4 for automated server-side and database tests
 
-## Setup and run
+## Quick start with Docker (recommended for teammates)
 
-Prerequisites: Node.js 22.12+ (or 24+), npm, and a running PostgreSQL server. The migration enables the `btree_gist` extension, so the database user must be allowed to install extensions.
+This path needs Node.js 24 LTS and Docker Desktop (or Docker Engine with the Compose plugin). It avoids installing PostgreSQL and creates both the application and test databases. If you use nvm, run `nvm use` in the project root to select the pinned Node version. If Docker is unavailable, use the existing-PostgreSQL instructions below.
 
-1. Install dependencies. The `postinstall` script generates the Prisma client.
+1. Clone the repository and enter its directory.
+
+   ```bash
+   git clone https://github.com/<your-github-username>/<repository-name>.git
+   cd <repository-name>
+   ```
+
+2. Create the environment file, then replace the placeholder `AUTH_SECRET` with a generated value.
+
+   ```bash
+   cp .env.example .env
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+   ```
+
+   Open `.env` and paste the generated value into `AUTH_SECRET`. Do not commit `.env`.
+
+3. Install dependencies. The `postinstall` script generates the Prisma client.
 
    ```bash
    npm install
    ```
 
-2. Create the database, then copy `.env.example` to `.env` and fill in the variables.
+4. Start the database, apply the committed migration, and seed the demo data.
 
    ```bash
-   createdb property_leasing_management_db
+   npm run db:start
+   npm run db:setup
    ```
 
-   | Variable | Required | Purpose |
-   |---|---|---|
-   | `DATABASE_URL` | Yes | PostgreSQL connection string for the application database. |
-   | `AUTH_SECRET` | Yes | Auth.js signing/encryption secret. Generate one with `openssl rand -base64 32`. |
-   | `AUTH_TRUST_HOST` | Yes locally | Set to `true` to let Auth.js trust the local request host. |
-   | `TEST_DATABASE_URL` | Tests only | Separate disposable database; its name must end in `_test`. |
-
-   `.env` is gitignored; never commit the real secret or connection string.
-
-3. Apply the database schema and constraints.
-
-   ```bash
-   npx prisma migrate deploy
-   ```
-
-   This applies the committed migration to the database you created. It creates the 11 application tables, installs `btree_gist`, adds the CHECK constraints, and adds the exclusion constraint that prevents overlapping Active leases for the same property. Use `npx prisma migrate dev` only when you are changing the Prisma schema.
-
-4. Seed the demo data.
-
-   ```bash
-   npx prisma db seed
-   ```
-
-   The seed is idempotent: re-running it updates or adds the demo records but does not delete other data. It creates 4 roles, 53 permissions, 64 role grants, 7 accounts, 3 owners, 3 tenants, 3 agents, 3 property types, 5 properties, 6 leases (Active, Expired, Pending, and Terminated, including back-to-back leases on one property), and 12 payments.
+   `db:start` starts PostgreSQL 16 on `127.0.0.1:5433` and waits for it to be healthy. On the first start it creates both `property_leasing_management_db` and the disposable `property_leasing_management_db_test`. The Docker credentials are local-only. `db:setup` runs `prisma migrate deploy` and the idempotent seed.
 
 5. Start the development server and open [http://localhost:3000](http://localhost:3000).
 
@@ -62,6 +57,62 @@ Prerequisites: Node.js 22.12+ (or 24+), npm, and a running PostgreSQL server. Th
    ```
 
 You will be redirected to `/login`. Sign in with one of the demo accounts below. After signing in, the home page runs `SELECT 1` through Prisma and reports whether the database is reachable.
+
+The environment variables are:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | Yes | PostgreSQL connection string for the application database. `.env.example` points at the Docker database. |
+| `AUTH_SECRET` | Yes | Auth.js signing/encryption secret. Replace the placeholder in `.env`. |
+| `AUTH_TRUST_HOST` | Yes locally | Set to `true` to let Auth.js trust the local request host. |
+| `TEST_DATABASE_URL` | Tests only | Separate disposable database; its name must end in `_test`. `.env.example` points at the Docker test database. |
+
+Run the tests once the database is running:
+
+```bash
+npm test
+```
+
+To stop the database without deleting its data, run `npm run db:stop`. To delete the Docker volumes and start over, run `docker compose down -v`, then repeat step 4.
+
+### Teammate smoke checks
+
+- Sign in as `admin` and open every resource from the navigation.
+- Sign in as `tenant1`; only that tenant's rows appear on the Tenants, Leases and Payments lists. Sign in as `owner1` and `agent1` to compare their scoped lists.
+- Run `npm test`; the expected result is 7 test files and 122 passing tests. The [test report](#test-report) lists the expected and observed behavior for each area.
+
+## Setup with your own PostgreSQL server
+
+Use this instead of Docker if PostgreSQL is already installed. The migration enables the `btree_gist` extension, so the database user must be allowed to install extensions.
+
+1. Create the application database and, if you will run the tests, the disposable test database.
+
+   ```bash
+   createdb property_leasing_management_db
+   createdb property_leasing_management_db_test
+   ```
+
+2. Copy `.env.example` to `.env`, generate and set `AUTH_SECRET`, and change `DATABASE_URL` and `TEST_DATABASE_URL` to your local PostgreSQL user, password, port and database names. The test database name must end in `_test`. Do not commit `.env`.
+
+3. Install dependencies. The `postinstall` script generates the Prisma client.
+
+   ```bash
+   npm install
+   ```
+
+4. Apply the committed migration and seed the demo data.
+
+   ```bash
+   npm run db:setup
+   ```
+
+   This applies the schema, installs `btree_gist`, adds the CHECK constraints, adds the exclusion constraint that prevents overlapping Active leases, and runs the seed. The seed is idempotent: re-running it updates or adds the demo records but does not delete other data. It creates 4 roles, 53 permissions, 64 role grants, 7 accounts, 3 owners, 3 tenants, 3 agents, 3 property types, 5 properties, 6 leases (Active, Expired, Pending, and Terminated, including back-to-back leases on one property), and 12 payments. Use `npx prisma migrate dev` only when you are changing the Prisma schema.
+
+5. Start the development server and open [http://localhost:3000](http://localhost:3000).
+
+   ```bash
+   npm run dev
+   ```
 
 To check a production-style build locally:
 
@@ -180,19 +231,25 @@ The tests use the real server actions, page components, Prisma client and Postgr
 
 Tests need their own disposable PostgreSQL database. They truncate every application table, so the suite refuses to run unless the test database name ends in `_test`. It never falls back to `DATABASE_URL`.
 
-1. Create a test database, for example:
+With the Docker quick start, the test database already exists and `.env.example` already contains its `TEST_DATABASE_URL`. Make sure the container is running (start it with `npm run db:start` if needed), then run:
+
+```bash
+npm test
+```
+
+With your own PostgreSQL server, create and configure that database once:
+
+1. Create the test database, for example:
 
    ```bash
-   createdb property_leasing_management_test
+   createdb property_leasing_management_db_test
    ```
 
-2. Add a test-only connection string to your ignored `.env` (or export it in the shell), using the same credentials as your local PostgreSQL user:
+2. Set `TEST_DATABASE_URL` in your ignored `.env` (or export it in the shell) to that database, using your PostgreSQL credentials. For example:
 
    ```dotenv
-   TEST_DATABASE_URL="postgres://postgres:your_password@localhost:5432/property_leasing_management_test"
+   TEST_DATABASE_URL="postgres://postgres:your_password@localhost:5432/property_leasing_management_db_test"
    ```
-
-   `.env.example` documents the variable as well.
 
 3. Run the tests:
 
@@ -200,7 +257,7 @@ Tests need their own disposable PostgreSQL database. They truncate every applica
    npm test
    ```
 
-   The test setup applies the existing Prisma migrations to the test database, so the CHECK and exclusion constraints are present. It does not run the demo seed; each test creates its own fixtures. Use `npm run test:watch` while changing authorization code.
+The test setup applies the existing Prisma migrations to the test database, so the CHECK and exclusion constraints are present. It does not run the demo seed; each test creates its own fixtures. Use `npm run test:watch` while changing authorization code.
 
 ## Test report
 
@@ -218,12 +275,26 @@ The table records the final verification run against the migrated database. The 
 | [URL ID tampering](tests/url-own-scope.test.ts) | Run `npx vitest run tests/url-own-scope.test.ts`: sign in as Agent, Tenant and Owner with the needed Update-Own grants, open an own lease/payment/property edit page, then replace the numeric ID with another actor’s valid ID. | The own record opens; the other actor’s record returns not found and exposes no data. | **Pass.** 3/3 tests passed. Own pages opened; every replaced ID took the `notFound` path, including another tenant’s lease and payment. |
 | Full regression suite | Run `npm test`. | Every suite passes against the disposable test database. | **Pass.** 7 test files, 122 tests passed, 0 failed. |
 
+## Troubleshooting
+
+- **`npm run db:start` cannot reach Docker.** Start Docker Desktop (or the Docker daemon), then check that `docker compose version` works. The Compose plugin is required.
+- **Port 5433 is already in use.** Change the published port in [compose.yaml](compose.yaml), and change the port in both URLs in `.env` to match. The database is bound to `127.0.0.1` so it is not exposed to other machines.
+- **The database user cannot install `btree_gist`.** Use a role with permission to create extensions, or use the included Docker database.
+- **Login or the app fails after setup.** Check that `AUTH_SECRET` is no longer the placeholder, that `.env` is in the project root, and that `npm run db:start` reports a healthy database.
+- **The tests refuse to run.** `TEST_DATABASE_URL` must point to a different database whose name ends in `_test`. With Docker, make sure its first start completed.
+- **The test database is missing after changing Docker files.** Init scripts only run for a new volume. Recreate it with `docker compose down -v`, then `npm run db:start` and `npm run db:setup`. This deletes the local Docker database data.
+- **Wrong Node.js version.** Use Node.js 24 LTS (`.nvmrc`); with nvm, run `nvm use` in the project root before `npm install`.
+- **Prisma reports a missing or stale client.** Run `npm install` or `npx prisma generate`, then restart the development server.
+
 ## Useful commands
 
 - `npx prisma validate` — validate the Prisma schema.
 - `npx prisma generate` — regenerate the Prisma client after a schema change.
 - `npx prisma migrate status` — check whether migrations are applied.
 - `npx prisma db seed` — populate or refresh the demo data.
+- `npm run db:start` — start the Docker PostgreSQL database and wait for it to be healthy.
+- `npm run db:stop` — stop the Docker database without deleting its volume.
+- `npm run db:setup` — apply migrations and run the seed against `DATABASE_URL`.
 - `npm run lint` — run ESLint.
 - `npm test` — run the authorization, CRUD and database-rule tests against `TEST_DATABASE_URL`.
 - `npm run test:watch` — run the same tests in watch mode.
@@ -235,6 +306,9 @@ The table records the final verification run against the migrated database. The 
 - [Next.js App Router](https://nextjs.org/docs/app)
 - [Next.js Server Actions](https://nextjs.org/docs/app/guides/server-actions)
 - [create-next-app](https://nextjs.org/docs/app/api-reference/cli/create-next-app)
+- [Docker Compose](https://docs.docker.com/compose/)
+- [PostgreSQL Docker image](https://hub.docker.com/_/postgres)
+- [nvm](https://github.com/nvm-sh/nvm)
 - [Prisma ORM 7 Next.js guide](https://www.prisma.io/docs/guides/v7/frameworks/nextjs)
 - [Prisma ORM 7 driver adapters](https://www.prisma.io/docs/orm/v7/core-concepts/supported-databases/database-drivers)
 - [Prisma ORM 7: Unsupported database features](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/unsupported-database-features)
