@@ -126,3 +126,44 @@ export function optionalMonth(label: string) {
     )
     .transform((value) => (value === "" ? null : value));
 }
+
+export function optionalId(label: string) {
+  const invalidMessage = `Select a valid ${label.toLowerCase()}.`;
+
+  return z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === "" || /^[1-9]\d*$/.test(value),
+      invalidMessage,
+    )
+    .transform((value) => (value === "" ? null : Number(value)))
+    .refine(
+      (value) => value === null || Number.isSafeInteger(value),
+      invalidMessage,
+    );
+}
+
+export const PASSWORD_MIN_LENGTH = 8;
+
+export function requiredPassword() {
+  return z
+    .string()
+    .min(1, "Password is required.")
+    .min(
+      PASSWORD_MIN_LENGTH,
+      `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
+    )
+    .max(255, "Password must be 255 characters or fewer.");
+}
+
+export function optionalPassword() {
+  return z
+    .string()
+    .max(255, "Password must be 255 characters or fewer.")
+    .refine(
+      (value) => value === "" || value.length >= PASSWORD_MIN_LENGTH,
+      `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
+    )
+    .transform((value) => (value === "" ? null : value));
+}

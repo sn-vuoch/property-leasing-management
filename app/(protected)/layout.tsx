@@ -29,6 +29,8 @@ export default async function ProtectedLayout({
     ownerRead,
     tenantRead,
     agentRead,
+    userAccountRead,
+    roleRead,
   ] = await Promise.all([
     getPermission("Property", "Read"),
     getPermission("Lease", "Read"),
@@ -37,6 +39,8 @@ export default async function ProtectedLayout({
     getPermission("Owner", "Read"),
     getPermission("Tenant", "Read"),
     getPermission("Agent", "Read"),
+    getPermission("UserAccount", "Read"),
+    getPermission("Role", "Read"),
   ]);
   const navigation = [
     { href: "/", label: "Dashboard", visible: true },
@@ -51,6 +55,8 @@ export default async function ProtectedLayout({
     { href: "/owners", label: "Owners", visible: ownerRead.allowed },
     { href: "/tenants", label: "Tenants", visible: tenantRead.allowed },
     { href: "/agents", label: "Agents", visible: agentRead.allowed },
+    { href: "/users", label: "Users", visible: userAccountRead.allowed },
+    { href: "/roles", label: "Roles", visible: roleRead.allowed },
   ].filter((item) => item.visible);
 
   return (

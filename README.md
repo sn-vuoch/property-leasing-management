@@ -2,7 +2,7 @@
 
 Database Systems course, Project 07. A Next.js (App Router, TypeScript) application for managing property types, owners, properties, tenants, agents, leases and rent payments.
 
-Steps 1–7 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants, agents and properties, and Lease/Payment CRUD with activation and termination. Later steps add admin management, security review and tests.
+Steps 1–8 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants, agents, properties, leases and payments, activation/termination, and Admin screens for users, roles and role permissions. Later steps add the security review and automated tests.
 
 ## Stack
 
@@ -120,6 +120,18 @@ Leases use `/leases`, `/leases/new`, `/leases/[id]/edit` and `/leases/[id]/termi
 - **Validation:** lease start/end dates must be valid, with end after start. Rent and payment amount must be > 0 when supplied; deposit may be 0; all decimals allow at most 2 places and fit the column limits. Payment methods are `Cash`, `Bank Transfer` or `QR`.
 
 Lease and Payment actions use the shared Prisma error, reference-message, date and form-state helpers. No new external code was added for these screens.
+
+## Users, roles and permissions
+
+Admin-only screens live at `/users` and `/roles`. A role's grants are configured at `/roles/[id]/permissions`; the Users and Roles navigation links and all controls are permission-gated.
+
+- **User accounts:** `/users/new` and `/users/[id]/edit` manage username, role, optional Owner/Tenant/Agent link and password. Passwords are required on create, optional on edit (blank keeps the current hash), must be 8–255 characters and are hashed with bcryptjs; hashes and plain-text passwords are never shown. A new account starts active. An account may link to at most one Owner, Tenant or Agent, and each linked record can belong to only one account; duplicates and link conflicts are reported on the field.
+- **Activation:** accounts are deactivated, not hard-deleted. Confirmed Activate/Deactivate controls live on the Users list. The signed-in Admin cannot deactivate their own account. Deactivation blocks new logins and invalidates an existing session on its next request because the JWT callback reloads `is_active` and the permission helper checks the active flag.
+- **Roles:** `/roles`, `/roles/new` and `/roles/[id]/edit` create, rename and delete roles. New roles start without permissions. A role can be deleted only when no user accounts and no RolePermission grants reference it; otherwise the action returns the reference counts.
+- **Role permission matrix:** `/roles/[id]/permissions` lists the Permission catalog grouped by resource and shows action/scope checkboxes. Saving compares the checked set with the current RolePermission rows, requires RolePermission Update plus Create for additions and Delete for removals, and applies the difference in one transaction. The Permission catalog itself is seeded and is not edited by this screen.
+- **Immediate effect:** roles and permissions are not stored in the session. The permission helper reads current RolePermission rows from PostgreSQL on every server check, so a role change or permission removal applies to the affected user's next request without signing in again.
+
+User, role and role-permission pages require their own Read/Create/Update/Delete permissions on the server; hiding a button is only presentation. No new external code was added for these screens.
 
 ## Database rules enforced in PostgreSQL
 
