@@ -2,7 +2,7 @@
 
 Database Systems course, Project 07. A Next.js (App Router, TypeScript) application for managing property types, owners, properties, tenants, agents, leases and rent payments.
 
-Steps 1–8 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants, agents, properties, leases and payments, activation/termination, and Admin screens for users, roles and role permissions. Later steps add the security review and automated tests.
+Steps 1–9 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, CRUD screens for property types, owners, tenants, agents, properties, leases and payments, activation/termination, Admin screens for users, roles and role permissions, and an authorization review backed by automated tests. Step 10 writes the final test report.
 
 ## Stack
 
@@ -12,6 +12,7 @@ Steps 1–8 of `PLAN.md` are complete: the Next.js app, the Prisma client, the P
 - Auth.js (`next-auth` 5.0.0-beta.32) Credentials provider with JWT sessions
 - bcryptjs for bcrypt password hashing (used by both the seed and login)
 - Zod for server-side input validation
+- Vitest 4 for automated server-side and database tests
 
 ## Setup
 
@@ -141,6 +142,46 @@ User, role and role-permission pages require their own Read/Create/Update/Delete
 
 Prisma cannot express CHECK or exclusion constraints in `schema.prisma`, so those constraints live in the SQL files under `prisma/migrations`. Continue using migrations (not `prisma db push`) and review new migration SQL so these constraints are preserved.
 
+## Security review and automated tests
+
+All 31 resource server actions were reviewed and are exercised by the test suite. Every one calls `getPermission` before reading or writing, and updates/deletes combine the row ID with the returned `Own` filter. The 29 protected resource page routes apply a server-side read guard; the dashboard is behind the session layout and shows only database connectivity, not resource data. List pages apply the read filter, and edit/terminate pages apply both Read and Update filters. An unfiltered ID cannot be used to pull another user's row.
+
+The only public entry points are `/login`, the login server action and `/api/auth/[...nextauth]`, which is the Auth.js handler. They carry no resource data. Logout needs no resource permission. User accounts are deactivated rather than deleted, as required by business rule 5.
+
+The tests use the real server actions, page components, Prisma client and PostgreSQL database. Only the request boundary is replaced: the session returned by `auth()`, Next's `redirect`/`notFound` functions and cache invalidation. Permissions are still read from database tables. The suite covers:
+
+- all four default roles against the required permission matrix, including no grants, no linked record and inactive accounts;
+- all 31 protected actions: anonymous and no-permission calls are refused without changing data, an authorized call succeeds, and each action is refused when only the permission it should require is withheld;
+- CRUD for every resource with a screen, password hashing, role-permission changes, deletion protection and account deactivation;
+- the real PostgreSQL Active-lease exclusion rule, inclusive boundaries, Pending-to-Active activation, Active date edits and the friendly action messages;
+- Own-scope behavior for Agents, Owners and Tenants, including tampered IDs in forms and edit URLs.
+
+### Running the tests
+
+Tests need their own disposable PostgreSQL database. They truncate every application table, so the suite refuses to run unless the test database name ends in `_test`. It never falls back to `DATABASE_URL`.
+
+1. Create a test database, for example:
+
+   ```bash
+   createdb property_leasing_management_test
+   ```
+
+2. Add a test-only connection string to your ignored `.env` (or export it in the shell), using the same credentials as your local PostgreSQL user:
+
+   ```dotenv
+   TEST_DATABASE_URL="postgres://postgres:your_password@localhost:5432/property_leasing_management_test"
+   ```
+
+   `.env.example` documents the variable as well.
+
+3. Run the tests:
+
+   ```bash
+   npm test
+   ```
+
+   The test setup applies the existing Prisma migrations to the test database, so the CHECK and exclusion constraints are present. It does not run the demo seed; each test creates its own fixtures. Use `npm run test:watch` while changing authorization code.
+
 ## Useful commands
 
 - `npx prisma validate` — validate the Prisma schema.
@@ -148,6 +189,8 @@ Prisma cannot express CHECK or exclusion constraints in `schema.prisma`, so thos
 - `npx prisma migrate status` — check whether migrations are applied.
 - `npx prisma db seed` — populate or refresh the demo data.
 - `npm run lint` — run ESLint.
+- `npm test` — run the authorization, CRUD and database-rule tests against `TEST_DATABASE_URL`.
+- `npm run test:watch` — run the same tests in watch mode.
 - `npm run build` — create a production build.
 
 ## References
@@ -163,5 +206,6 @@ Prisma cannot express CHECK or exclusion constraints in `schema.prisma`, so thos
 - [Auth.js extending the session](https://authjs.dev/guides/extending-the-session)
 - [Auth.js environment variables and deployment](https://authjs.dev/getting-started/deployment)
 - [Zod documentation](https://zod.dev)
+- [Vitest documentation](https://vitest.dev/guide/)
 - [Next.js serverExternalPackages](https://nextjs.org/docs/app/api-reference/config/next-config-js/serverExternalPackages)
 - [PostgreSQL exclusion constraints](https://www.postgresql.org/docs/16/ddl-constraints.html#DDL-CONSTRAINTS-EXCLUSION)
