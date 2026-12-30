@@ -2,7 +2,7 @@
 
 Database Systems course, Project 07. A Next.js (App Router, TypeScript) application for managing property types, owners, properties, tenants, agents, leases and rent payments.
 
-Steps 1–4 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, and Auth.js Credentials login/logout with a server-side permission helper. CRUD screens and admin management are added in later steps.
+Steps 1–5 of `PLAN.md` are complete: the Next.js app, the Prisma client, the PostgreSQL connection, the full database schema with its constraints, an idempotent seed, Auth.js Credentials login/logout with a server-side permission helper, and CRUD screens for property types, owners, tenants and agents. Later steps add properties, leases, payments and admin management.
 
 ## Stack
 
@@ -71,9 +71,30 @@ All demo accounts use the local demo password `Password123!`. Only the bcrypt ha
 
 - [auth.ts](auth.ts) configures Auth.js with the Credentials provider (username and password). Passwords are verified with bcryptjs against `UserAccount.password_hash`; inactive accounts are rejected. Sessions are JWT-based and use no Auth.js database adapter tables.
 - `/login` is the public sign-in page. The `app/(protected)` route group requires a session and renders the signed-in username with a Sign out button; `/` redirects to `/login` when logged out. The JWT callback re-checks `is_active` on access, so deactivated users lose access with existing sessions.
-- Later business reads and writes must call `getPermission(resource, action)` from [lib/permissions.ts](lib/permissions.ts) on the server rather than relying on hidden buttons. It returns `allowed`, `scope`, the Prisma `where` filter for `Own` scope, and the account's linked owner/tenant/agent ids. It reads the role's permissions from PostgreSQL on every call, so Admin changes take effect immediately.
+- Business reads and writes call `getPermission(resource, action)` from [lib/permissions.ts](lib/permissions.ts) on the server rather than relying on hidden buttons. It returns `allowed`, `scope`, the Prisma `where` filter for `Own` scope, and the account's linked owner/tenant/agent ids. It reads the role's permissions from PostgreSQL on every call, so Admin changes take effect immediately.
 - Own-scope filters use the linked record: Owner → Owner/Property `{ owner_id }`, Lease `{ property: { owner_id } }`, Payment `{ lease: { property: { owner_id } } }`; Tenant → Tenant `{ tenant_id }`, Lease `{ tenant_id }`, Payment `{ lease: { tenant_id } }`; Agent → Lease `{ agent_id }`, Payment `{ lease: { agent_id } }`. All-scope access has `where: null`, and All takes precedence over Own if both are granted.
 - The session contains only the account id and name, never the role or permission list. The permission logic lives in [lib/permission-core.ts](lib/permission-core.ts) so it can be tested without a request context.
+
+## Simple CRUD screens
+
+Property types, owners, tenants and agents use the same route pattern:
+
+| Record | List | Create | Edit |
+|---|---|---|---|
+| PropertyType | `/property-types` | `/property-types/new` | `/property-types/[id]/edit` |
+| Owner | `/owners` | `/owners/new` | `/owners/[id]/edit` |
+| Tenant | `/tenants` | `/tenants/new` | `/tenants/[id]/edit` |
+| Agent | `/agents` | `/agents/new` | `/agents/[id]/edit` |
+
+Delete is a confirmed button on each list row, not a separate page. The navigation shows links for resources the signed-in user may read; typing another URL still reaches a server-side permission check.
+
+- **Reads:** list pages require `Read` and apply the helper's `where` filter, so an Owner sees only their own Owner row and a Tenant sees only their own Tenant row.
+- **Writes:** New pages require `Create`. Edit pages require `Read` and `Update`, and fetch the target with both scope filters. Update and delete actions re-check their permission and include the scope filter in the update/delete query itself, so an ID typed into the URL cannot bypass the scope.
+- **Validation:** Zod schemas in `lib/validation/` enforce required fields, database column lengths, email format and a real calendar date for an Agent hire date. Optional blank Owner/Tenant email is stored as `NULL`. The database's unique constraints reject duplicates; the action turns Prisma `P2002` errors into a field-level message.
+- **Delete protection:** before deleting, each action counts the rows that still reference the record. PropertyType checks properties; Owner checks properties and user accounts; Tenant and Agent check leases and user accounts. A non-zero count returns a message such as “Cannot delete "Sokha Chan" because 1 property and 1 user account still reference this owner.” A foreign-key error (`P2003`) is also caught as a race-safe fallback.
+- **Dates:** Agent hire dates are stored and displayed as UTC date-only values through `lib/dates.ts`, so the day does not shift between the list, edit form and database.
+
+The Step 5 server actions live in `app/(protected)/<resource>/actions.ts`; shared form controls are in `app/(protected)/_components/`. No new external code was used for these screens.
 
 ## Database rules enforced in PostgreSQL
 
