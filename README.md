@@ -44,9 +44,11 @@ Stop the database with `npm run db:stop`. To reset it (deletes local data), run 
 Create the application and test databases:
 
 ```bash
-createdb -U postgres property_leasing_management_db
-createdb -U postgres property_leasing_management_db_test
+createdb -h localhost -U postgres property_leasing_management_db
+createdb -h localhost -U postgres property_leasing_management_db_test
 ```
+
+`-h localhost` connects over TCP and prompts for the `postgres` password. If password authentication is not configured, run the commands as the OS user instead, for example `sudo -u postgres createdb property_leasing_management_db`.
 
 Set your connection strings in `.env` (replace `mypassword` with your password):
 
